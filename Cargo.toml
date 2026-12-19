@@ -12,7 +12,7 @@ keywords = ["security", "supply-chain", "slopsquatting", "mcp", "cli"]
 categories = ["command-line-utilities", "development-tools"]
 
 [dependencies]
-base64 = "0.22"
+base64 = "0.23"
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 flate2 = "1"
 hex = "0.4"
