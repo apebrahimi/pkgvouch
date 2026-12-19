@@ -74,7 +74,7 @@ jobs:
           sha256sum pkgvouch-* corpus.bin > checksums.txt
           cat checksums.txt
       - name: Attest SLSA Build Provenance
-        uses: actions/attest-build-provenance@v2
+        uses: actions/attest-build-provenance@v4
         with:
           subject-path: |
             dist/pkgvouch-*
@@ -97,7 +97,7 @@ jobs:
       id-token: write
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - name: Build wheel and sdist
