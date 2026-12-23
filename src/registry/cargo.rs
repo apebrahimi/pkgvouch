@@ -49,8 +49,17 @@ pub async fn fetch_cargo(
         .await
         .map_err(|e| RegistryError::Parse(e.to_string()))?;
 
+    let pinned_ver = coord.version_spec.trim().trim_start_matches('=').trim();
+    let has_exact_pin = !pinned_ver.is_empty()
+        && pinned_ver != "*"
+        && pinned_ver
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '+'));
+
     let mut latest_ver: Option<String> = None;
     let mut version_count = 0usize;
+    let mut non_yanked_count = 0usize;
+    let mut pinned_is_yanked = false;
     for line in idx_text.lines() {
         let trimmed = line.trim();
         if trimmed.is_empty() {
@@ -61,9 +70,14 @@ pub async fn fetch_cargo(
                 .get("yanked")
                 .and_then(Value::as_bool)
                 .unwrap_or(false);
+            let vers = entry.get("vers").and_then(Value::as_str);
             version_count += 1;
+            if has_exact_pin && vers == Some(pinned_ver) && yanked {
+                pinned_is_yanked = true;
+            }
             if !yanked {
-                if let Some(v) = entry.get("vers").and_then(Value::as_str) {
+                non_yanked_count += 1;
+                if let Some(v) = vers {
                     latest_ver = Some(v.to_string());
                 }
             }
@@ -72,7 +86,13 @@ pub async fn fetch_cargo(
 
     let mut meta = RegistryMetadata {
         exists: version_count > 0,
-        latest_version: latest_ver.clone(),
+        latest_version: if has_exact_pin {
+            Some(pinned_ver.to_string())
+        } else {
+            latest_ver.clone()
+        },
+        yanked_or_security_holding: (version_count > 0 && non_yanked_count == 0)
+            || pinned_is_yanked,
         etag,
         ..Default::default()
     };

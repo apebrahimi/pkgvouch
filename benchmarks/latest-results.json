@@ -1,15 +1,15 @@
 {
   "tool": "pkgvouch",
-  "version": "0.1.0",
-  "timestamp_utc": "2026-12-19T15:15:49Z",
+  "version": "0.2.0",
+  "timestamp_utc": "2026-12-19T22:36:52Z",
   "environment": {
     "os": "darwin",
     "arch": "arm64"
   },
   "footprint": {
-    "release_binary_mb": 5.54,
+    "release_binary_mb": 5.71,
     "corpus_bin_kb": 250.0,
-    "peak_rss_mb": 13.33,
+    "peak_rss_mb": 13.27,
     "corpus_top_total": 13621,
     "corpus_mal_total": 16020,
     "corpus_slop_total": 110,
@@ -85,24 +85,24 @@
     "iterations": 60,
     "hook_budget_ms": 250.0,
     "non_install_passthrough": {
-      "p50": 4.88,
-      "p95": 5.87,
-      "mean": 4.93
+      "p50": 4.34,
+      "p95": 5.01,
+      "mean": 4.45
     },
     "offline_slopsquat_block": {
-      "p50": 15.19,
-      "p95": 17.68,
-      "mean": 15.56
+      "p50": 13.29,
+      "p95": 13.55,
+      "mean": 13.24
     },
     "warm_sqlite_cache_allow": {
-      "p50": 33.51,
-      "p95": 35.34,
-      "mean": 33.68
+      "p50": 32.74,
+      "p95": 33.32,
+      "mean": 32.59
     },
     "live_mock_slsa_verify": {
-      "p50": 34.87,
-      "p95": 36.26,
-      "mean": 34.97
+      "p50": 34.3,
+      "p95": 35.4,
+      "mean": 34.34
     }
   }
 }

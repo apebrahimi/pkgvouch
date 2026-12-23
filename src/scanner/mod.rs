@@ -1,10 +1,11 @@
 use std::fs;
 use std::path::Path;
 
-use serde_json::Value;
-
 use crate::parser::{parse_coord, Ecosystem, PackageCoord};
-use crate::workspace::{extract_diffed_manifest_packages, parse_requirements_file};
+use crate::workspace::{
+    extract_diffed_manifest_packages, parse_package_json_deps as parse_pkg_json_str,
+    parse_package_lock_str, parse_requirements_file,
+};
 
 /// Collects package coordinates from lockfiles and manifests inside `root`.
 /// When `manifests_diff_only` is true, inspects only newly added dependencies
@@ -28,11 +29,10 @@ pub fn scan_directory(root: &Path, manifests_diff_only: bool) -> Vec<PackageCoor
     let pkg_lock = root.join("package-lock.json");
     if pkg_lock.is_file() {
         coords.extend(parse_package_lock(&pkg_lock));
-    } else {
-        let pkg_json = root.join("package.json");
-        if pkg_json.is_file() {
-            coords.extend(parse_package_json_deps(&pkg_json));
-        }
+    }
+    let pkg_json = root.join("package.json");
+    if pkg_json.is_file() {
+        coords.extend(parse_package_json_deps(&pkg_json));
     }
 
     let pnpm_lock = root.join("pnpm-lock.yaml");
@@ -102,55 +102,17 @@ pub fn scan_single_file(path: &Path) -> Vec<PackageCoord> {
 }
 
 fn parse_package_lock(path: &Path) -> Vec<PackageCoord> {
-    let Ok(raw) = fs::read_to_string(path) else {
-        return Vec::new();
-    };
-    let Ok(val) = serde_json::from_str::<Value>(&raw) else {
-        return Vec::new();
-    };
-    let mut out = Vec::new();
-    if let Some(pkgs) = val.get("packages").and_then(Value::as_object) {
-        for (k, v) in pkgs {
-            if k.is_empty() {
-                continue;
-            }
-            let Some(name) = k.rsplit("node_modules/").next() else {
-                continue;
-            };
-            if name.is_empty() {
-                continue;
-            }
-            let ver = v.get("version").and_then(Value::as_str).unwrap_or("*");
-            if let Some(c) = parse_coord(Ecosystem::Npm, &format!("{name}@{ver}"), None) {
-                out.push(c);
-            }
-        }
+    match fs::read_to_string(path) {
+        Ok(raw) => parse_package_lock_str(&raw),
+        Err(_) => Vec::new(),
     }
-    out
 }
 
 fn parse_package_json_deps(path: &Path) -> Vec<PackageCoord> {
-    let Ok(raw) = fs::read_to_string(path) else {
-        return Vec::new();
-    };
-    let Ok(val) = serde_json::from_str::<Value>(&raw) else {
-        return Vec::new();
-    };
-    let mut out = Vec::new();
-    for section in ["dependencies", "devDependencies", "optionalDependencies"] {
-        if let Some(obj) = val.get(section).and_then(Value::as_object) {
-            for (k, v) in obj {
-                let ver = v.as_str().unwrap_or("*");
-                if ver.starts_with("workspace:") || ver.starts_with("file:") {
-                    continue;
-                }
-                if let Some(c) = parse_coord(Ecosystem::Npm, &format!("{k}@{ver}"), None) {
-                    out.push(c);
-                }
-            }
-        }
+    match fs::read_to_string(path) {
+        Ok(raw) => parse_pkg_json_str(&raw),
+        Err(_) => Vec::new(),
     }
-    out
 }
 
 fn parse_pnpm_lock(path: &Path) -> Vec<PackageCoord> {

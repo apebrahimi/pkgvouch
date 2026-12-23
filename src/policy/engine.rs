@@ -18,7 +18,8 @@ use crate::parser::{parse_command, PackageCoord, ShellHazard, SourceKind};
 use crate::policy::{PolicyConfig, PolicyMode};
 use crate::registry::{RegistryClient, RegistryEndpoints, RegistryMetadata};
 use crate::workspace::{
-    extract_diffed_manifest_packages, parse_requirements_file, RegistryConfig, WorkspaceGraph,
+    extract_diffed_manifest_packages, extract_requirements_registry_overrides,
+    parse_requirements_file, RegistryConfig, WorkspaceGraph,
 };
 
 #[derive(Debug, Clone)]
@@ -134,6 +135,7 @@ impl PolicyEngine {
         }
 
         let mut coords = outcome.packages;
+        let mut custom_registries = outcome.custom_registries;
 
         // Expand `-r requirements.txt` / `-c constraints.txt` references safely.
         for req_file in &outcome.requirements_files {
@@ -145,6 +147,11 @@ impl PolicyEngine {
             };
             if full.is_file() {
                 coords.extend(parse_requirements_file(&full));
+                for reg_u in extract_requirements_registry_overrides(&full) {
+                    if !custom_registries.contains(&reg_u) {
+                        custom_registries.push(reg_u);
+                    }
+                }
             } else {
                 findings.push(Finding {
                     id: "REQUIREMENTS_FILE_MISSING".to_string(),
@@ -156,6 +163,26 @@ impl PolicyEngine {
                     location: Some(sanitize_identifier(req_file)),
                     remediation: Some(
                         "Ensure the requirements file exists inside the workspace before installing."
+                            .to_string(),
+                    ),
+                });
+            }
+        }
+
+        for reg_url in &custom_registries {
+            if !self.registries.is_configured_registry_url(reg_url)
+                && !self.config.is_trusted_registry_url(reg_url)
+            {
+                let safe_reg = sanitize_identifier(&redact_url_credentials(reg_url));
+                findings.push(Finding {
+                    id: "UNTRUSTED_REGISTRY_OVERRIDE".to_string(),
+                    severity: Severity::High,
+                    title: format!(
+                        "Command redirects package resolution to untrusted registry: {safe_reg}"
+                    ),
+                    location: Some(safe_reg),
+                    remediation: Some(
+                        "Use official public registries or declare internal mirrors in `.npmrc`, `pip.conf`, or `.pkgvouch.toml` (`trusted_registries`)."
                             .to_string(),
                     ),
                 });
@@ -459,22 +486,32 @@ async fn evaluate_single(
         };
     }
 
-    // 2. Unpinned Git URLs or direct HTTP archive URLs bypass registry provenance.
+    // 2. Unpinned Git URLs or direct HTTP archive URLs bypass registry provenance
+    // unless pointing to a trusted internal registry host configured for the workspace.
     if matches!(
         coord.source_kind,
         SourceKind::GitUrl | SourceKind::DirectUrl
     ) {
-        if config
-            .is_allowlisted(coord.ecosystem, &coord.normalized_name)
-            .is_some()
+        let trusted_host = coord.source_kind == SourceKind::DirectUrl
+            && (registries.is_configured_registry_url(&coord.name)
+                || config.is_trusted_registry_url(&coord.name));
+        if trusted_host
+            || config
+                .is_allowlisted(coord.ecosystem, &coord.normalized_name)
+                .is_some()
         {
             signals.exists = true;
+            signals.private_registry = trusted_host;
             return SingleOutcome {
                 report: PackageReport {
                     ecosystem: eco_str,
-                    name: safe_name,
+                    name: sanitize_identifier(&redact_url_credentials(&coord.name)),
                     version_spec: safe_ver,
-                    registry: "direct-url".to_string(),
+                    registry: if trusted_host {
+                        sanitize_identifier(&redact_url_credentials(&coord.name))
+                    } else {
+                        "direct-url".to_string()
+                    },
                     decision: PackageDecision::Allow,
                     signals,
                 },
@@ -482,20 +519,21 @@ async fn evaluate_single(
                 is_error: false,
             };
         }
+        let safe_target = sanitize_identifier(&redact_url_credentials(&coord.name));
         findings.push(Finding {
             id: "UNPINNED_REMOTE_SOURCE".to_string(),
             severity: Severity::High,
-            title: format!("Direct or unpinned remote package URL blocked: {safe_name}"),
-            location: Some(format!("{eco_str}:{safe_name}")),
+            title: format!("Direct or unpinned remote package URL blocked: {safe_target}"),
+            location: Some(format!("{eco_str}:{safe_target}")),
             remediation: Some(
-                "Install from a verified package registry or add a time-bounded allow rule in .pkgvouch.toml."
+                "Install from a verified package registry or add a time-bounded allow rule / trusted_registries entry in .pkgvouch.toml."
                     .to_string(),
             ),
         });
         return SingleOutcome {
             report: PackageReport {
                 ecosystem: eco_str,
-                name: safe_name,
+                name: safe_target,
                 version_spec: safe_ver,
                 registry: "direct-url".to_string(),
                 decision: PackageDecision::Block,
@@ -769,6 +807,9 @@ async fn evaluate_single(
     signals.age_hours = meta.age_hours;
     signals.provenance_verified = meta.provenance_verified;
     signals.provenance_repo = meta.provenance_repo.clone();
+    signals.yanked_or_security_holding = meta.yanked_or_security_holding;
+    signals.provenance_regressed = meta.provenance_regressed;
+    signals.install_script_newly_added = meta.install_script_newly_added;
 
     if !meta.exists {
         findings.push(Finding {
@@ -782,6 +823,33 @@ async fn evaluate_single(
             ),
         });
         persist_cache(cache.as_ref(), coord, &registry_display, &meta, "none", &[]);
+        return SingleOutcome {
+            report: PackageReport {
+                ecosystem: eco_str,
+                name: safe_name,
+                version_spec: safe_ver,
+                registry: registry_display,
+                decision: PackageDecision::Block,
+                signals,
+            },
+            findings,
+            is_error: false,
+        };
+    }
+
+    if meta.yanked_or_security_holding {
+        findings.push(Finding {
+            id: "YANKED_OR_PLACEHOLDER_RELEASE".to_string(),
+            severity: Severity::Critical,
+            title: format!(
+                "Release '{safe_name}@{safe_ver}' is yanked, unpublished, or a registry `-security` takedown placeholder"
+            ),
+            location: Some(format!("{eco_str}:{safe_name}")),
+            remediation: Some(
+                "Do not install yanked or security-holding releases; select an active supported version."
+                    .to_string(),
+            ),
+        });
         return SingleOutcome {
             report: PackageReport {
                 ecosystem: eco_str,
@@ -896,7 +964,79 @@ async fn evaluate_single(
         });
     }
 
-    // 13. Graduated freshness policy (brand-new unprovenanced package name vs established pkg).
+    // 13. Compromised-release signals on established packages (provenance loss & sudden script injection).
+    if meta.provenance_regressed {
+        decision = PackageDecision::Block;
+        findings.push(Finding {
+            id: "PROVENANCE_REGRESSION".to_string(),
+            severity: Severity::High,
+            title: format!(
+                "Package '{safe_name}' dropped SLSA/PEP 740 build provenance present on its preceding release"
+            ),
+            location: Some(format!("{eco_str}:{safe_name}")),
+            remediation: Some(
+                "Suspected maintainer token takeover. Pin the previous provenanced version until upstream confirms the release."
+                    .to_string(),
+            ),
+        });
+    }
+
+    if meta.install_script_newly_added && !meta.provenance_verified {
+        decision = PackageDecision::Block;
+        findings.push(Finding {
+            id: "INSTALL_SCRIPT_INJECTED".to_string(),
+            severity: Severity::High,
+            title: format!(
+                "Package '{safe_name}' newly introduced an install lifecycle script absent from its preceding release without verified provenance"
+            ),
+            location: Some(format!("{eco_str}:{safe_name}")),
+            remediation: Some(
+                "Inspect the release diff or pin the previous script-free version before installing."
+                    .to_string(),
+            ),
+        });
+    }
+
+    // 14. Non-MAL OSV vulnerability advisories (blocked in strict/block_vulnerabilities, warned in audit).
+    let vuln_ids: Vec<String> = osv_ids
+        .iter()
+        .filter(|id| !id.starts_with("MAL-"))
+        .cloned()
+        .collect();
+    if !vuln_ids.is_empty() {
+        if config.block_vulnerabilities {
+            decision = PackageDecision::Block;
+            findings.push(Finding {
+                id: "KNOWN_VULNERABILITY".to_string(),
+                severity: Severity::High,
+                title: format!(
+                    "OSV reports known security advisory for '{safe_name}': {}",
+                    vuln_ids.join(", ")
+                ),
+                location: Some(format!("{eco_str}:{safe_name}")),
+                remediation: Some(
+                    "Upgrade to a patched release or disable `block_vulnerabilities` in .pkgvouch.toml."
+                        .to_string(),
+                ),
+            });
+        } else if config.mode == PolicyMode::Audit {
+            if decision == PackageDecision::Allow {
+                decision = PackageDecision::Warn;
+            }
+            findings.push(Finding {
+                id: "KNOWN_VULNERABILITY".to_string(),
+                severity: Severity::Warn,
+                title: format!(
+                    "OSV reports security advisory for '{safe_name}': {}",
+                    vuln_ids.join(", ")
+                ),
+                location: Some(format!("{eco_str}:{safe_name}")),
+                remediation: Some("Upgrade to a patched release when available.".to_string()),
+            });
+        }
+    }
+
+    // 15. Graduated freshness policy (brand-new unprovenanced package name vs established pkg).
     let min_age = config.effective_min_age_hours();
     if let Some(age_h) = meta.age_hours {
         if age_h < min_age

@@ -192,6 +192,45 @@ impl RegistryConfig {
             }
         }
     }
+
+    /// Returns true if `raw_url` matches the host of a registry explicitly
+    /// configured in the user's or workspace's `.npmrc`, `pip.conf`, or `pyproject.toml`.
+    pub fn is_configured_registry_url(&self, raw_url: &str) -> bool {
+        let Some(target_host) = extract_host(raw_url) else {
+            return false;
+        };
+        let mut known = Vec::new();
+        if let Some(ref d) = self.npm_default {
+            known.push(d.as_str());
+        }
+        for v in self.npm_scoped.values() {
+            known.push(v.as_str());
+        }
+        if let Some(ref p) = self.pypi_index {
+            known.push(p.as_str());
+        }
+        for e in &self.pypi_extra_indexes {
+            known.push(e.as_str());
+        }
+        known
+            .into_iter()
+            .any(|u| extract_host(u).map(|h| h == target_host).unwrap_or(false))
+    }
+}
+
+fn extract_host(raw: &str) -> Option<String> {
+    let trimmed = raw.trim();
+    let after = trimmed
+        .strip_prefix("https://")
+        .or_else(|| trimmed.strip_prefix("http://"))?;
+    let authority = after.split('/').next()?;
+    let host_port = authority.rsplit('@').next()?;
+    let host = host_port.split(':').next()?.trim().to_ascii_lowercase();
+    if host.is_empty() {
+        None
+    } else {
+        Some(host)
+    }
 }
 
 fn is_public_npm_url(url: &str) -> bool {

@@ -133,34 +133,168 @@ pub fn parse_coord(
 }
 
 fn parse_npm_coord(spec: &str, ephemeral_runner: Option<String>) -> Option<PackageCoord> {
-    let (name, version) = if let Some(rest) = spec.strip_prefix('@') {
+    parse_npm_coord_depth(spec, spec, ephemeral_runner, 0)
+}
+
+fn parse_npm_coord_depth(
+    spec: &str,
+    original_raw: &str,
+    ephemeral_runner: Option<String>,
+    depth: usize,
+) -> Option<PackageCoord> {
+    if depth > 4 {
+        return None;
+    }
+    let trimmed = spec.trim();
+    if let Some(aliased) = trimmed.strip_prefix("npm:") {
+        return parse_npm_coord_depth(aliased, original_raw, ephemeral_runner, depth + 1);
+    }
+
+    let (name, version) = if let Some(rest) = trimmed.strip_prefix('@') {
         if let Some(at_idx) = rest.find('@') {
-            (&spec[..at_idx + 1], &rest[at_idx + 1..])
+            (&trimmed[..at_idx + 1], &rest[at_idx + 1..])
         } else {
-            (spec, "*")
+            (trimmed, "*")
         }
-    } else if let Some(at_idx) = spec.find('@') {
-        (&spec[..at_idx], &spec[at_idx + 1..])
+    } else if let Some(at_idx) = trimmed.find('@') {
+        (&trimmed[..at_idx], &trimmed[at_idx + 1..])
     } else {
-        (spec, "*")
+        (trimmed, "*")
     };
 
     if name.is_empty() {
         return None;
     }
+
+    let ver_trimmed = version.trim();
+    // Unwrap npm package aliases (`safe-alias@npm:actual-pkg@1.2.3`) so verification
+    // always evaluates the actual package downloaded from the registry.
+    if let Some(aliased_target) = ver_trimmed.strip_prefix("npm:") {
+        return parse_npm_coord_depth(aliased_target, original_raw, ephemeral_runner, depth + 1);
+    }
+
+    let ver_lower = ver_trimmed.to_ascii_lowercase();
+    if ver_lower.starts_with("workspace:")
+        || ver_lower.starts_with("file:")
+        || ver_lower.starts_with("link:")
+        || ver_trimmed.starts_with("./")
+        || ver_trimmed.starts_with("../")
+    {
+        return Some(PackageCoord {
+            ecosystem: Ecosystem::Npm,
+            name: name.to_string(),
+            normalized_name: name.to_ascii_lowercase(),
+            version_spec: ver_trimmed.to_string(),
+            source_kind: SourceKind::LocalPath,
+            raw_spec: original_raw.to_string(),
+            ephemeral_runner,
+        });
+    }
+
+    if ver_lower.starts_with("git+")
+        || ver_lower.starts_with("git://")
+        || ver_lower.starts_with("github:")
+        || ver_lower.starts_with("gitlab:")
+        || ver_lower.starts_with("bitbucket:")
+        || ver_lower.ends_with(".git")
+    {
+        return Some(PackageCoord {
+            ecosystem: Ecosystem::Npm,
+            name: ver_trimmed.to_string(),
+            normalized_name: name.to_ascii_lowercase(),
+            version_spec: "unpinned-git".to_string(),
+            source_kind: SourceKind::GitUrl,
+            raw_spec: original_raw.to_string(),
+            ephemeral_runner,
+        });
+    }
+
+    if ver_lower.starts_with("http://") || ver_lower.starts_with("https://") {
+        return Some(PackageCoord {
+            ecosystem: Ecosystem::Npm,
+            name: ver_trimmed.to_string(),
+            normalized_name: name.to_ascii_lowercase(),
+            version_spec: "direct-url".to_string(),
+            source_kind: SourceKind::DirectUrl,
+            raw_spec: original_raw.to_string(),
+            ephemeral_runner,
+        });
+    }
+
     Some(PackageCoord {
         ecosystem: Ecosystem::Npm,
         name: name.to_string(),
         normalized_name: name.to_ascii_lowercase(),
-        version_spec: if version.is_empty() {
+        version_spec: if ver_trimmed.is_empty() {
             "*".to_string()
         } else {
-            version.to_string()
+            ver_trimmed.to_string()
         },
         source_kind: SourceKind::Registry,
-        raw_spec: spec.to_string(),
+        raw_spec: original_raw.to_string(),
         ephemeral_runner,
     })
+}
+
+/// Expands `npm create` / `npm init <initializer>` / `pnpm create` / `yarn create`
+/// / `bun create` template specs into the concrete `create-*` package coordinate
+/// executed by the package manager:
+/// - `vite@latest`       -> `create-vite@latest`
+/// - `@scope/app@1.0.0`  -> `@scope/create-app@1.0.0`
+/// - `@scope`            -> `@scope/create`
+/// - `@scope@2.0.0`      -> `@scope/create@2.0.0`
+pub fn parse_npm_initializer_coord(spec: &str, runner: &str) -> Option<PackageCoord> {
+    let trimmed = spec.trim().trim_matches(|c| c == '"' || c == '\'');
+    if trimmed.is_empty() || trimmed.starts_with('-') {
+        return None;
+    }
+    let lower = trimmed.to_ascii_lowercase();
+    if trimmed.starts_with("./")
+        || trimmed.starts_with("../")
+        || trimmed.starts_with('/')
+        || lower.starts_with("http://")
+        || lower.starts_with("https://")
+        || lower.starts_with("git+")
+        || lower.starts_with("github:")
+        || lower.starts_with("gitlab:")
+        || lower.starts_with("file:")
+    {
+        return parse_coord(Ecosystem::Npm, trimmed, Some(runner.to_string()));
+    }
+
+    let expanded = if let Some(rest) = trimmed.strip_prefix('@') {
+        if let Some((scope, after_slash)) = rest.split_once('/') {
+            let (pkg, ver_suffix) = match after_slash.find('@') {
+                Some(idx) => (&after_slash[..idx], &after_slash[idx..]),
+                None => (after_slash, ""),
+            };
+            let create_pkg = if pkg.starts_with("create-") {
+                pkg.to_string()
+            } else {
+                format!("create-{pkg}")
+            };
+            format!("@{scope}/{create_pkg}{ver_suffix}")
+        } else {
+            let (scope, ver_suffix) = match rest.find('@') {
+                Some(idx) => (&rest[..idx], &rest[idx..]),
+                None => (rest, ""),
+            };
+            format!("@{scope}/create{ver_suffix}")
+        }
+    } else {
+        let (pkg, ver_suffix) = match trimmed.find('@') {
+            Some(idx) => (&trimmed[..idx], &trimmed[idx..]),
+            None => (trimmed, ""),
+        };
+        let create_pkg = if pkg.starts_with("create-") {
+            pkg.to_string()
+        } else {
+            format!("create-{pkg}")
+        };
+        format!("{create_pkg}{ver_suffix}")
+    };
+
+    parse_coord(Ecosystem::Npm, &expanded, Some(runner.to_string()))
 }
 
 fn parse_pypi_coord(spec: &str, ephemeral_runner: Option<String>) -> Option<PackageCoord> {
@@ -281,5 +415,30 @@ mod tests {
         let npm = parse_coord(Ecosystem::Npm, "@types/node@22.10.0", None).unwrap();
         assert_eq!(npm.name, "@types/node");
         assert_eq!(npm.version_spec, "22.10.0");
+
+        let alias = parse_coord(
+            Ecosystem::Npm,
+            "safe-alias@npm:crossenv@0.0.2-security",
+            None,
+        )
+        .unwrap();
+        assert_eq!(alias.normalized_name, "crossenv");
+        assert_eq!(alias.version_spec, "0.0.2-security");
+
+        let url_dep =
+            parse_coord(Ecosystem::Npm, "ms@https://evil.invalid/backdoor.tgz", None).unwrap();
+        assert_eq!(url_dep.source_kind, SourceKind::DirectUrl);
+
+        let c1 = parse_npm_initializer_coord("vite@latest", "npm create").unwrap();
+        assert_eq!(c1.normalized_name, "create-vite");
+        assert_eq!(c1.version_spec, "latest");
+
+        let c2 = parse_npm_initializer_coord("@acme/app@1.2.0", "pnpm create").unwrap();
+        assert_eq!(c2.normalized_name, "@acme/create-app");
+        assert_eq!(c2.version_spec, "1.2.0");
+
+        let c3 = parse_npm_initializer_coord("@acme@2.0.0", "npm init").unwrap();
+        assert_eq!(c3.normalized_name, "@acme/create");
+        assert_eq!(c3.version_spec, "2.0.0");
     }
 }

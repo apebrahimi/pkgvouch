@@ -61,6 +61,12 @@ pub struct PackageSignals {
     #[serde(default, skip_serializing_if = "is_false")]
     pub dependency_confusion: bool,
     #[serde(default, skip_serializing_if = "is_false")]
+    pub yanked_or_security_holding: bool,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub provenance_regressed: bool,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub install_script_newly_added: bool,
+    #[serde(default, skip_serializing_if = "is_false")]
     pub cached: bool,
 }
 

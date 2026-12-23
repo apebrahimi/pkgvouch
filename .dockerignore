@@ -2,6 +2,7 @@
 .github
 .DS_Store
 target
+site
 benchmarks
 docs/assets
 packaging

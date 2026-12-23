@@ -19,6 +19,10 @@
       "type": "boolean",
       "default": false
     },
+    "block_vulnerabilities": {
+      "type": "boolean",
+      "default": false
+    },
     "require_provenance_for_new_packages": {
       "type": "boolean",
       "default": true
@@ -37,6 +41,11 @@
       "default": false
     },
     "private_scopes": {
+      "type": "array",
+      "items": { "type": "string" },
+      "default": []
+    },
+    "trusted_registries": {
       "type": "array",
       "items": { "type": "string" },
       "default": []

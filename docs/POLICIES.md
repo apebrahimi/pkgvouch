@@ -25,9 +25,11 @@ See [schemas/pkgvouch.schema.json](../schemas/pkgvouch.schema.json) for machine 
 | `mode` | `"strict" \| "balanced" \| "audit"` | `"balanced"` | Enforcement profile |
 | `min_package_age_hours` | integer | `72` | Minimum age for brand-new unprovenanced package names |
 | `block_install_scripts` | boolean | `false` | Block even benign (`low` risk) lifecycle scripts |
+| `block_vulnerabilities` | boolean | `false` (`true` in `strict`) | Block non-malware OSV advisories (`GHSA-*`, `RUSTSEC-*`, `PYSEC-*`, `GO-*`) |
 | `require_provenance_for_new_packages` | boolean | `true` | Require SLSA/PEP 740/sumdb for brand-new packages |
 | `inspect_archives` | boolean | `true` | Download and inspect suspicious tarballs/sdists in memory |
 | `timeout_ms` | integer | `4000` | Per-request upstream network timeout |
 | `offline` | boolean | `false` | Rely strictly on embedded corpus and local SQLite cache |
 | `private_scopes` | string[] | `[]` | Additional scope/name prefixes treated as private |
+| `trusted_registries` | string[] | `[]` | Trusted internal registry/mirror URLs allowed on CLI flags and lockfile `"resolved"` URLs |
 | `allow` | table[] | `[]` | Time-bounded exceptions (`ecosystem`, `name`, `reason`, `expires_at` RFC 3339) |

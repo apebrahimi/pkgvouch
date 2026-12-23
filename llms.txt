@@ -9,6 +9,7 @@
 - [Security Model](https://github.com/apebrahimi/pkgvouch/blob/main/docs/SECURITY-MODEL.md): Threat scope, fail-closed exit code 2 invariant, prompt-injection boundary
 - [Policies](https://github.com/apebrahimi/pkgvouch/blob/main/docs/POLICIES.md): `.pkgvouch.toml` profiles (`strict`, `balanced`, `audit`) and time-bounded allowlists
 - [Benchmarks](https://github.com/apebrahimi/pkgvouch/blob/main/docs/BENCHMARKS.md): Reproducible 45-case precision/recall matrix, fault injection, and cold spawn latency
+- [Comparison](https://github.com/apebrahimi/pkgvouch/blob/main/docs/COMPARISON.md): Factual feature and latency comparison vs `npm audit`, `cargo-vet`, `Socket.dev`, `Dep-Vet`, and `Foster`
 
 ## Machine-Readable Artifacts
 

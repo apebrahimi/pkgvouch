@@ -582,3 +582,109 @@ fn mcp_error(id: Value, code: i32, message: String) -> Value {
         "error": { "code": code, "message": message }
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn mcp_tools_vouch_packages_inspect_install_command_and_audit_lockfile_work_offline() {
+        let defs = tool_definitions();
+        let arr = defs.as_array().expect("tools array");
+        let names: Vec<&str> = arr
+            .iter()
+            .filter_map(|t| t.get("name").and_then(Value::as_str))
+            .collect();
+        assert_eq!(
+            names,
+            vec![
+                "vouch_packages",
+                "inspect_install_command",
+                "audit_lockfile"
+            ]
+        );
+        for tool in arr {
+            let ann = tool.get("annotations").expect("tool annotations");
+            assert_eq!(ann.get("readOnlyHint").and_then(Value::as_bool), Some(true));
+            assert_eq!(
+                ann.get("destructiveHint").and_then(Value::as_bool),
+                Some(false)
+            );
+            assert_eq!(
+                ann.get("idempotentHint").and_then(Value::as_bool),
+                Some(true)
+            );
+            assert!(ann.get("openWorldHint").and_then(Value::as_bool).is_some());
+        }
+
+        let base_opts = EvalOptions {
+            offline: true,
+            ..EvalOptions::default()
+        };
+
+        // 1. vouch_packages
+        let r1 = handle_tool_call(
+            json!(1),
+            &json!({
+                "name": "vouch_packages",
+                "arguments": {
+                    "ecosystem": "npm",
+                    "packages": ["zod"],
+                    "offline": true
+                }
+            }),
+            &base_opts,
+        )
+        .await;
+        assert_eq!(
+            r1["result"]["structuredContent"]["status"].as_str(),
+            Some("ok")
+        );
+
+        // 2. inspect_install_command
+        let r2 = handle_tool_call(
+            json!(2),
+            &json!({
+                "name": "inspect_install_command",
+                "arguments": {
+                    "command": "pip install huggingface-cli",
+                    "offline": true
+                }
+            }),
+            &base_opts,
+        )
+        .await;
+        assert_eq!(
+            r2["result"]["structuredContent"]["status"].as_str(),
+            Some("fail")
+        );
+
+        // 3. audit_lockfile
+        let tmp_dir = std::env::temp_dir().join(format!("pv-mcp-audit-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp_dir);
+        std::fs::create_dir_all(&tmp_dir).unwrap();
+        let pkg_json = tmp_dir.join("package.json");
+        std::fs::write(
+            &pkg_json,
+            r#"{"name":"demo","dependencies":{"zod":"^3.23.0"}}"#,
+        )
+        .unwrap();
+        let r3 = handle_tool_call(
+            json!(3),
+            &json!({
+                "name": "audit_lockfile",
+                "arguments": {
+                    "path": pkg_json.to_str().unwrap(),
+                    "offline": true
+                }
+            }),
+            &base_opts,
+        )
+        .await;
+        let _ = std::fs::remove_dir_all(&tmp_dir);
+        assert_eq!(
+            r3["result"]["structuredContent"]["status"].as_str(),
+            Some("ok")
+        );
+    }
+}

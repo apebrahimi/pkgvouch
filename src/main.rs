@@ -584,6 +584,48 @@ async fn cmd_cache(args: &[String], opts: EvalOptions, flags: &GlobalFlags) -> i
     }
 }
 
+fn detect_agent_hook_posture(workspace_root: &Path) -> Value {
+    let home = std::env::var("HOME").ok().map(PathBuf::from);
+    let file_mentions_pkgvouch = |p: &Path| -> bool {
+        fs::read_to_string(p)
+            .map(|s| s.contains("pkgvouch"))
+            .unwrap_or(false)
+    };
+
+    let claude = file_mentions_pkgvouch(&workspace_root.join(".claude/settings.json"))
+        || file_mentions_pkgvouch(&workspace_root.join(".claude/settings.local.json"))
+        || home
+            .as_ref()
+            .map(|h| file_mentions_pkgvouch(&h.join(".claude/settings.json")))
+            .unwrap_or(false);
+
+    let antigravity = file_mentions_pkgvouch(&workspace_root.join(".agents/hooks.json"))
+        || workspace_root.join(".agents/plugins/pkgvouch").is_dir()
+        || home
+            .as_ref()
+            .map(|h| {
+                file_mentions_pkgvouch(&h.join(".gemini/config/hooks.json"))
+                    || h.join(".gemini/config/plugins/pkgvouch").is_dir()
+            })
+            .unwrap_or(false);
+
+    let cursor = file_mentions_pkgvouch(&workspace_root.join(".cursor/hooks.json"))
+        || home
+            .as_ref()
+            .map(|h| file_mentions_pkgvouch(&h.join(".cursor/hooks.json")))
+            .unwrap_or(false);
+
+    let policy_file = workspace_root.join(".pkgvouch.toml").is_file()
+        || workspace_root.join("pkgvouch.toml").is_file();
+
+    json!({
+        "claude_code_hook": claude,
+        "antigravity_hook": antigravity,
+        "cursor_hook": cursor,
+        "policy_file": policy_file
+    })
+}
+
 fn cmd_doctor(opts: EvalOptions, flags: &GlobalFlags) -> i32 {
     let engine = match PolicyEngine::build(opts) {
         Ok(e) => e,
@@ -596,6 +638,7 @@ fn cmd_doctor(opts: EvalOptions, flags: &GlobalFlags) -> i32 {
     let cache_stats = MetadataCache::open_in_dir(&engine.cache_dir)
         .ok()
         .map(|c| c.stats());
+    let posture = detect_agent_hook_posture(&engine.workspace.root);
 
     if flags.format == OutputFormat::Json {
         println!(
@@ -611,6 +654,7 @@ fn cmd_doctor(opts: EvalOptions, flags: &GlobalFlags) -> i32 {
                     "cargo": engine.workspace.cargo_packages.len(),
                     "go": engine.workspace.go_modules.len()
                 },
+                "agent_posture": posture,
                 "corpus": {
                     "built_at": st.built_at,
                     "source": st.source,
@@ -657,6 +701,13 @@ fn cmd_doctor(opts: EvalOptions, flags: &GlobalFlags) -> i32 {
             cs.db_path, cs.entries
         );
     }
+    let yn = |b: bool| if b { "active" } else { "not configured" };
+    println!(
+        "  hooks     : claude-code={} antigravity={} cursor={}",
+        yn(posture["claude_code_hook"].as_bool().unwrap_or(false)),
+        yn(posture["antigravity_hook"].as_bool().unwrap_or(false)),
+        yn(posture["cursor_hook"].as_bool().unwrap_or(false))
+    );
     let _ = Path::new(".");
     0
 }

@@ -2,6 +2,28 @@
 
 All notable changes to `pkgvouch` are documented in this file.
 
+## [0.2.0] - 2026-12-22
+
+### Added
+- **Scaffolder & Ephemeral Runner Coverage**: expands `npm create`, `npm init <initializer>`, `pnpm create`, `yarn create`, and `bun create` into their concrete `create-*` / `@scope/create-*` packages; unwraps `corepack` (`pnpm`/`yarn`/`npm` and `corepack prepare`), `yarn dlx`, `deno install/add/run npm:*`, and `powershell -c` / `pwsh -Command`; blocks `xargs` dynamic package streams fail-closed.
+- **Alias, Override, Lockfile Injection & Untrusted Registry Defenses**:
+  - Unwraps `npm:` package aliases (`alias@npm:real-pkg@1.2.3`) and direct HTTP/Git URLs inside `package.json` specs.
+  - Recursively scans `package.json` `overrides`, Yarn `resolutions`, `pnpm.overrides`, and `peerDependencies`.
+  - Inspects `package-lock.json` `"resolved"` tarball URLs and diffs tracked `package-lock.json` against `git HEAD` on `npm ci` / `npm install` to block lockfile URL injection.
+  - Detects untrusted `--registry`, `--index-url`, `--extra-index-url`, `--find-links`, inline env vars, `npm/pip config set`, `go env -w GOPROXY=`, and embedded `requirements.txt` index directives (`UNTRUSTED_REGISTRY_OVERRIDE`), honoring `.npmrc`, `pip.conf`, and `.pkgvouch.toml` `trusted_registries`.
+- **Compromised-Release & Provenance Regression Signals**:
+  - `PROVENANCE_REGRESSION`: flags fresh releases on established npm/PyPI packages that drop SLSA or PEP 740 attestations present on the preceding release.
+  - `INSTALL_SCRIPT_INJECTED`: flags npm releases that newly introduce `preinstall`/`install`/`postinstall` scripts absent from the preceding version without verified SLSA provenance.
+  - `YANKED_OR_PLACEHOLDER_RELEASE`: blocks npm `-security` takedown placeholders and yanked PyPI / crates.io releases.
+  - Enforces Sigstore DSSE signature/verification-material structure and In-toto `Statement` `subject` binding (`pkg:npm/<name>@<version>`) to defeat cross-package attestation replay attacks.
+  - Added `block_vulnerabilities` policy key (enabled in `strict` mode, warnings in `audit` mode) for non-malware OSV advisories (`KNOWN_VULNERABILITY`).
+- **Agent Hook Posture Diagnostics (`pkgvouch doctor`)**: reports whether Claude Code, Google Antigravity, Cursor hooks, and `.pkgvouch.toml` are configured.
+- **Static AI Slopsquatting Watchlist & Docs Site Generator**: added zero-dependency `scripts/build_watchlist_site.py`, SHA-pinned `.github/workflows/pages.yml`, and `docs/COMPARISON.md`.
+
+### Security
+- Upgraded `zip` crate from `2.6.1` to `9.10.0` (resolving `GHSA-m665-v7pm-7grj`, `GHSA-q7v9-x93c-xqv3`, `GHSA-8hxf-qr8p-62x4`) and escalated malformed/cloaked zip entry headers to `Critical` risk.
+- Pinned all GitHub Actions across workflows to 40-char commit SHAs, added OpenSSF Scorecard workflow, and added Coordinated Vulnerability Disclosure policy to `SECURITY.md`.
+
 ## [0.1.4] - 2026-12-19
 
 ### Added

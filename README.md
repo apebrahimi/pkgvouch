@@ -5,6 +5,7 @@
 [![PyPI](https://img.shields.io/pypi/v/pkgvouch.svg)](https://pypi.org/project/pkgvouch/)
 [![npm](https://img.shields.io/npm/v/pkgvouch.svg)](https://www.npmjs.com/package/pkgvouch)
 [![Glama MCP Score](https://glama.ai/mcp/servers/apebrahimi/pkgvouch/badges/score.svg)](https://glama.ai/mcp/servers/apebrahimi/pkgvouch)
+[![M8ven Verified](https://m8ven.ai/badge/mcp/apebrahimi-pkgvouch-jtfqup?variant=verified&v=5f6587c5f1973106693d77213d6dd848)](https://m8ven.ai/mcp/apebrahimi-pkgvouch-jtfqup?s=readme)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/apebrahimi/pkgvouch/badge)](https://scorecard.dev/viewer/?uri=github.com/apebrahimi/pkgvouch)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 
@@ -20,11 +21,11 @@ Autonomous coding agents frequently invent plausible non-existent package names 
 
 `pkgvouch` enforces a deterministic pre-install verification gate:
 
-- **Zero-eval shell parsing**: lexes POSIX and PowerShell compound chains, subshell wrappers (`bash -c`), ephemeral runners (`npx`, `uvx`, `uv run --with`, `bunx`), `-r requirements.txt`, and git-diffed manifest additions on bare installs. Fails closed on `curl | sh`, dynamic `$VAR` package names, `eval`, and malformed quotes.
+- **Zero-eval shell parsing**: lexes POSIX and PowerShell (`powershell -c` / `pwsh -Command`) compound chains, subshell wrappers (`bash -c`), project scaffolders (`npm create`, `npm init <template>`, `pnpm create`, `yarn create`, `bun create`), ephemeral runners (`npx`, `uvx`, `uv run --with`, `bunx`, `yarn dlx`, `corepack`, `deno install npm:`), `npm:` package aliases, `-r requirements.txt` (including embedded `--extra-index-url` directives), and git-diffed manifest + `package-lock.json` additions on bare installs (`npm install`, `npm ci`, `uv sync`). Fails closed on `curl | sh`, `xargs` package streams, dynamic `$VAR` package names, `eval`, untrusted `--registry` / `--index-url` overrides, and malformed quotes.
 - **Offline SHA-256 verified corpus (29,751 records in 250 KB)**: ships an embedded, checksummed binary corpus compiled from live top-package feeds (6,000 PyPI, 6,000 npm, 1,500 Cargo, 121 Go), 16,020 OpenSSF `malicious-packages` (`MAL-*`) records, and 110 documented slopsquatting mappings, paired with a Damerau-Levenshtein BK-tree and SQLite WAL cache.
-- **Cryptographic provenance and graduated freshness**: blocks brand-new unprovenanced package names (`< 72h` in `balanced` mode) while allowing established packages shipping fresh releases and brand-new packages backed by verified npm SLSA DSSE, PyPI PEP 740, or Go `sumdb` attestations.
-- **Memory-only archive inspection**: inspects suspicious `.tgz`, `.tar.gz`, `.whl`, and `.zip` install hooks (`postinstall`, `setup.py`, `build.rs`, executable `.pth` files) strictly in memory with a 16 MiB decompressed zip-bomb cap and path-traversal rejection. Never writes archives to disk.
-- **Monorepo and private registry awareness**: resolves `pnpm-workspace.yaml`, `package.json`, `Cargo.toml`, `pyproject.toml`, and `go.work` local members without false positives, strips credentials from `.npmrc` and `pip.conf`, and flags Dependency Confusion collisions against public registries.
+- **Cryptographic provenance, compromised-release regression, and graduated freshness**: blocks brand-new unprovenanced package names (`< 72h` in `balanced` mode) while allowing established packages shipping fresh releases and brand-new packages backed by subject-bound npm SLSA DSSE, PyPI PEP 740, or Go `sumdb` attestations. Also blocks yanked / `-security` takedown placeholders, **provenance regressions** (fresh releases that drop SLSA/PEP 740 attestations present on the preceding release), and **newly injected install scripts** absent from the preceding version.
+- **Memory-only archive inspection**: inspects suspicious `.tgz`, `.tar.gz`, `.whl`, and `.zip` install hooks (`postinstall`, `setup.py`, `build.rs`, executable `.pth` files) strictly in memory with a 16 MiB decompressed zip-bomb cap, `zip v9` dual-header cloaking detection, and path-traversal rejection. Never writes archives to disk.
+- **Monorepo, override, and private registry awareness**: resolves `pnpm-workspace.yaml`, `package.json` (`overrides`, `resolutions`, `pnpm.overrides`, `peerDependencies`), `package-lock.json` `"resolved"` URL injections, `Cargo.toml`, `pyproject.toml`, and `go.work` local members without false positives, strips credentials from `.npmrc` and `pip.conf`, and flags Dependency Confusion collisions against public registries.
 - **Prompt-injection boundary**: untrusted registry descriptions, summaries, and READMEs are dropped at deserialization and never echoed into JSON findings or hook stderr.
 
 ![pkgvouch architecture](docs/assets/architecture.svg)
@@ -242,7 +243,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - uses: apebrahimi/pkgvouch@v0.1.4
+      - uses: apebrahimi/pkgvouch@v0.2.0
         with:
           policy: balanced
           manifests-diff: "true"
@@ -275,6 +276,7 @@ expires_at = "2027-06-01T00:00:00Z"
 - [docs/SECURITY-MODEL.md](docs/SECURITY-MODEL.md): threat model, fail-closed invariants, and prompt-injection defenses
 - [docs/POLICIES.md](docs/POLICIES.md): policy profiles, graduated freshness, and allowlist rules
 - [docs/BENCHMARKS.md](docs/BENCHMARKS.md): reproducible benchmark harness and latency analysis
+- [docs/COMPARISON.md](docs/COMPARISON.md): how `pkgvouch` compares to `npm audit`, `cargo-vet`, `Socket.dev`, `Dep-Vet`, and `Foster`
 - [llms.txt](llms.txt) and [llms-full.txt](llms-full.txt): concise machine-readable indexes for documentation crawlers
 
 ## Known Limitations
@@ -282,7 +284,7 @@ expires_at = "2027-06-01T00:00:00Z"
 - **Direct-only pre-install scope**: `pkgvouch check` and `exec-check` verify the explicit package coordinates and git-diffed manifest additions being requested; full transitive dependency graphs are audited via `pkgvouch scan` on resolved lockfiles (`package-lock.json`, `pnpm-lock.yaml`, `uv.lock`, `Cargo.lock`, `go.sum`).
 - **Static archive inspection**: memory-only scanning flags known dangerous primitives (`curl | sh`, `child_process`, `subprocess`, obfuscated `eval`/`b64decode`, `.pth` execution, credential paths), not arbitrary runtime logic hidden behind multi-stage native binaries or runtime imports.
 - **Registry reachability in online mode**: if an upstream registry or OSV is unreachable and the package is neither cached nor in the top-package corpus, `--hook-mode` intentionally fails closed (`exit 2`). Use `--offline` or `.pkgvouch.toml` allow rules in air-gapped environments.
-- **NPM attestation DSSE verification**: v0.1 verifies SLSA provenance predicate structure and repository metadata from the registry attestation bundle; full offline Sigstore Fulcio/Rekor root-of-trust certificate chain verification is tracked for v0.2.
+- **NPM attestation DSSE verification**: verifies Sigstore bundle structure (`signatures`, Fulcio/Rekor `verificationMaterial`, non-empty `tlogEntries`) and binds the In-toto `Statement` `subject` to the exact requested `pkg:npm/<name>@<version>` coordinate to defeat cross-package replay attacks; full offline cryptographic X.509 certificate-chain verification against pinned Fulcio roots is planned for a future release.
 
 ## License
 

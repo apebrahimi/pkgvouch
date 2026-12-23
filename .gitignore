@@ -1,6 +1,7 @@
 # Rust build and cargo outputs
 /target/
 /dist/
+/site/
 /bin/
 /pkgvouch
 /pkgvouch.exe

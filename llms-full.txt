@@ -24,11 +24,11 @@ Global flags: `--policy <strict|balanced|audit>`, `--hook-mode`, `--format <text
 
 ## Detection Pipeline
 
-1. **Zero-Eval Shell Lexer**: Parses `npm`, `pnpm`, `yarn`, `bun`, `npx`, `pnpx`, `bunx`, `pip`, `uv`, `uvx`, `uv run --with`, `poetry`, `pipx`, `cargo`, `go`, `bash -c`, `-r requirements.txt`, and bare installs (`git show HEAD:<manifest>`). Fails closed on `curl|sh`, `$VAR`, `eval`, and unclosed quotes.
-2. **Workspace and Private Registries**: Auto-allows local monorepo members (`pnpm-workspace.yaml`, `package.json`, `Cargo.toml`, `pyproject.toml`, `go.work`), redacts `.npmrc`/`pip.conf` secrets, and blocks Dependency Confusion when a private scope collides with the public registry.
+1. **Zero-Eval Shell Lexer**: Parses `npm`, `pnpm`, `yarn`, `bun` (including `create`/`init` scaffolders and `yarn dlx`), `npx`, `pnpx`, `bunx`, `corepack`, `deno install/add/run npm:*`, `pip`, `uv`, `uvx`, `uv run --with`, `poetry`, `pipx`, `cargo`, `go`, `bash -c`, `powershell -c`, `npm:` aliases, `-r requirements.txt` (including index directives), `package.json` `overrides`/`resolutions`, and bare installs (`git show HEAD:<manifest_or_lockfile>`). Fails closed on `curl|sh`, `xargs`, `$VAR`, `eval`, untrusted `--registry`/`--index-url`, and unclosed quotes.
+2. **Workspace and Private Registries**: Auto-allows local monorepo members (`pnpm-workspace.yaml`, `package.json`, `Cargo.toml`, `pyproject.toml`, `go.work`), redacts `.npmrc`/`pip.conf` secrets, inspects `package-lock.json` `"resolved"` URLs for lockfile injection, and blocks Dependency Confusion when a private scope collides with the public registry.
 3. **Embedded SHA-256 Corpus**: `data/corpus.bin` (`250 KB`, `29,751` records: `13,621` top packages, `16,020` OpenSSF `MAL-*` entries, `110` slopsquat mappings) with lazy Damerau-Levenshtein BK-trees and SQLite WAL cache.
-4. **Live Provenance and OSV**: Verifies npm SLSA DSSE attestations, PyPI PEP 740 attestations, Go `sum.golang.org`, and OSV `POST /v1/querybatch`.
-5. **Memory-Only Archive Inspection**: Inspects suspicious `.tgz`/`.whl` archives in memory (`8 MiB` compressed, `16 MiB` decompressed, `2048` entries, path-traversal guard).
+4. **Live Provenance, Compromised-Release Regressions, and OSV**: Verifies subject-bound npm SLSA DSSE attestations, PyPI PEP 740 attestations, Go `sum.golang.org`, and OSV `POST /v1/querybatch`. Blocks yanked / `-security` placeholder releases, SLSA/PEP 740 provenance regressions, and newly injected npm install scripts.
+5. **Memory-Only Archive Inspection**: Inspects suspicious `.tgz`/`.whl` archives in memory (`8 MiB` compressed, `16 MiB` decompressed, `2048` entries, `zip v9` cloaking guard, path-traversal guard).
 6. **Prompt-Injection Boundary**: Untrusted package descriptions, summaries, and READMEs are excluded from deserialization and output.
 
 ## MCP Server (`pkgvouch mcp`)

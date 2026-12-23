@@ -83,11 +83,13 @@ pub struct PolicyConfig {
     pub mode: PolicyMode,
     pub min_package_age_hours: u64,
     pub block_install_scripts: bool,
+    pub block_vulnerabilities: bool,
     pub require_provenance_for_new_packages: bool,
     pub inspect_archives: bool,
     pub timeout_ms: u64,
     pub offline: bool,
     pub private_scopes: Vec<String>,
+    pub trusted_registries: Vec<String>,
     pub allow: Vec<AllowRule>,
 }
 
@@ -97,11 +99,13 @@ impl Default for PolicyConfig {
             mode: PolicyMode::Balanced,
             min_package_age_hours: 72,
             block_install_scripts: false,
+            block_vulnerabilities: false,
             require_provenance_for_new_packages: true,
             inspect_archives: true,
             timeout_ms: 4000,
             offline: false,
             private_scopes: Vec::new(),
+            trusted_registries: Vec::new(),
             allow: Vec::new(),
         }
     }
@@ -128,6 +132,7 @@ impl PolicyConfig {
         if mode == PolicyMode::Strict {
             self.min_package_age_hours = self.min_package_age_hours.max(168);
             self.block_install_scripts = true;
+            self.block_vulnerabilities = true;
         }
     }
 
@@ -150,6 +155,32 @@ impl PolicyConfig {
             let pat = p.trim().to_ascii_lowercase();
             !pat.is_empty() && lower.starts_with(&pat)
         })
+    }
+
+    pub fn is_trusted_registry_url(&self, raw_url: &str) -> bool {
+        let Some(target_host) = extract_url_host(raw_url) else {
+            return false;
+        };
+        self.trusted_registries.iter().any(|trusted| {
+            extract_url_host(trusted)
+                .map(|h| h == target_host)
+                .unwrap_or(false)
+        })
+    }
+}
+
+fn extract_url_host(raw: &str) -> Option<String> {
+    let trimmed = raw.trim();
+    let after = trimmed
+        .strip_prefix("https://")
+        .or_else(|| trimmed.strip_prefix("http://"))?;
+    let authority = after.split('/').next()?;
+    let host_port = authority.rsplit('@').next()?;
+    let host = host_port.split(':').next()?.trim().to_ascii_lowercase();
+    if host.is_empty() {
+        None
+    } else {
+        Some(host)
     }
 }
 
