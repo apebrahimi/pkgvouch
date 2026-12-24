@@ -1,11 +1,11 @@
 ---
 name: pkgvouch
-description: Pre-install package integrity, cryptographic provenance (npm SLSA, PyPI PEP 740, Go sumdb), and slopsquatting firewall for npm, PyPI, Cargo, and Go. Use before running any package manager install or ephemeral runner (npx, uvx, bunx), or when auditing manifests and lockfiles.
+description: Pre-install package integrity, build-attestation inspection (npm SLSA DSSE, PyPI PEP 740), and slopsquatting firewall for npm, PyPI, Cargo, and Go. Use before running any package manager install or ephemeral runner (npx, uvx, bunx), or when auditing manifests and lockfiles.
 ---
 
 # pkgvouch
 
-Use `pkgvouch` to verify package existence, publication maturity, cryptographic provenance, OpenSSF malware advisories, typosquatting, and install-script payloads before executing any dependency installation.
+Use `pkgvouch` to verify package existence, publication maturity, build-attestation subject/digest binding, OpenSSF malware advisories, typosquatting, and install-script payloads before executing any dependency installation.
 
 ## Mandatory Pre-Install Workflow
 

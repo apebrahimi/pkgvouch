@@ -160,7 +160,7 @@ fn envelope_output_schema() -> Value {
             },
             "packages": {
                 "type": "array",
-                "description": "Per-package verification verdicts and cryptographic/reputation signals.",
+                "description": "Per-package verification verdicts, attestation, and reputation signals.",
                 "items": {
                     "type": "object",
                     "properties": {
@@ -185,7 +185,7 @@ fn tool_definitions() -> Value {
         {
             "name": "vouch_packages",
             "title": "Vouch Explicit Package Coordinates",
-            "description": "Verify one or more explicit package names in a single ecosystem (npm, pypi, cargo, or go) before installing. Checks existence, publication age, npm SLSA DSSE, PyPI PEP 740, Go sumdb provenance, OpenSSF MAL-* advisories, slopsquatting/typosquatting, dependency confusion, and in-memory install-script payloads. Read-only: never modifies workspace files or runs package managers. Use when you already know the ecosystem and package names; do NOT use for raw shell commands (use inspect_install_command) or workspace manifests/lockfiles (use audit_lockfile).",
+            "description": "Verify one or more explicit package names in a single ecosystem (npm, pypi, cargo, or go) before installing. Checks existence, publication age, npm SLSA DSSE and PyPI PEP 740 attestation subject/digest binding, Go sumdb checksum-log lookup, OpenSSF MAL-* advisories, slopsquatting/typosquatting, dependency confusion, and in-memory install-script payloads. Read-only: never modifies workspace files or runs package managers. Use when you already know the ecosystem and package names; do NOT use for raw shell commands (use inspect_install_command) or workspace manifests/lockfiles (use audit_lockfile).",
             "annotations": {
                 "title": "Vouch Explicit Package Coordinates",
                 "readOnlyHint": true,

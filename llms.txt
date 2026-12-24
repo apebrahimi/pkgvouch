@@ -1,6 +1,6 @@
 # pkgvouch
 
-> Polyglot pre-install package integrity, cryptographic provenance (npm SLSA, PyPI PEP 740, Go sumdb), and slopsquatting firewall for npm, PyPI, Cargo, and Go.
+> Polyglot pre-install package integrity, build-attestation inspection (npm SLSA DSSE, PyPI PEP 740), and slopsquatting firewall for npm, PyPI, Cargo, and Go.
 
 ## Docs
 
@@ -9,7 +9,7 @@
 - [Security Model](https://github.com/apebrahimi/pkgvouch/blob/main/docs/SECURITY-MODEL.md): Threat scope, fail-closed exit code 2 invariant, prompt-injection boundary
 - [Policies](https://github.com/apebrahimi/pkgvouch/blob/main/docs/POLICIES.md): `.pkgvouch.toml` profiles (`strict`, `balanced`, `audit`) and time-bounded allowlists
 - [Benchmarks](https://github.com/apebrahimi/pkgvouch/blob/main/docs/BENCHMARKS.md): Reproducible 45-case precision/recall matrix, fault injection, and cold spawn latency
-- [Comparison](https://github.com/apebrahimi/pkgvouch/blob/main/docs/COMPARISON.md): Factual feature and latency comparison vs `npm audit`, `cargo-vet`, `Socket.dev`, `Dep-Vet`, and `Foster`
+- [Comparison](https://github.com/apebrahimi/pkgvouch/blob/main/docs/COMPARISON.md): Factual comparison vs `safedep/pmg`, `skylos`, `mekiki`, `safe-chain`, native package-manager cooldowns, and post-install scanners
 
 ## Machine-Readable Artifacts
 

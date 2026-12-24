@@ -2,7 +2,7 @@
 
 # pkgvouch
 
-Polyglot pre-install package integrity, cryptographic provenance (npm SLSA DSSE, PyPI PEP 740, Go sumdb), and slopsquatting firewall for `npm`, `PyPI`, `Cargo`, and `Go`.
+Polyglot pre-install package integrity, build-attestation inspection (npm SLSA DSSE, PyPI PEP 740), and slopsquatting firewall for `npm`, `PyPI`, `Cargo`, and `Go`.
 
 This Python package is a zero-dependency launcher that downloads the matching prebuilt native Rust binary from [GitHub Releases](https://github.com/apebrahimi/pkgvouch/releases), verifies its SHA-256 digest against `checksums.txt`, and executes `pkgvouch`.
 

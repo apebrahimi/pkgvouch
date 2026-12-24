@@ -253,6 +253,18 @@ impl RegistryClient {
     }
 }
 
+pub(crate) fn format_reqwest_err(e: &reqwest::Error) -> String {
+    use std::error::Error;
+    let mut msg = e.to_string();
+    let mut cur = e.source();
+    while let Some(src) = cur {
+        msg.push_str(": ");
+        msg.push_str(&src.to_string());
+        cur = src.source();
+    }
+    msg
+}
+
 pub(crate) fn parse_rfc3339_epoch(ts: &str) -> Option<u64> {
     if let Ok(dt) = DateTime::parse_from_rfc3339(ts) {
         return u64::try_from(dt.timestamp()).ok();

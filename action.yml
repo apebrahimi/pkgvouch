@@ -7,9 +7,9 @@ branding:
 
 inputs:
   version:
-    description: "pkgvouch release tag (e.g. v0.2.0), or 'source' to build from checkout"
+    description: "pkgvouch release tag (e.g. v0.2.1), or 'source' to build from checkout"
     required: false
-    default: "v0.2.0"
+    default: "v0.2.1"
   policy:
     description: "Policy profile: strict, balanced, or audit"
     required: false

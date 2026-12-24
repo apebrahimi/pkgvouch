@@ -1,8 +1,8 @@
 {
   "$schema": "https://json.schemastore.org/claude-code-marketplace.json",
   "name": "pkgvouch",
-  "description": "Pre-install package integrity, cryptographic provenance (npm SLSA, PyPI PEP 740, Go sumdb), and slopsquatting firewall for coding agents.",
-  "version": "0.2.0",
+  "description": "Pre-install package integrity, build-attestation inspection (npm SLSA DSSE, PyPI PEP 740), and slopsquatting firewall for coding agents.",
+  "version": "0.2.1",
   "owner": {
     "name": "apebrahimi",
     "url": "https://github.com/apebrahimi"
@@ -11,7 +11,7 @@
     {
       "name": "pkgvouch",
       "source": "./",
-      "version": "0.2.0",
+      "version": "0.2.1",
       "description": "Fail-closed PreToolUse hook, MCP server, and skill that blocks slopsquatted, typosquatted, and malicious npm, PyPI, Cargo, and Go installs before execution.",
       "category": "security",
       "tags": [

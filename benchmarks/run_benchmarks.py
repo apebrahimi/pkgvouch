@@ -163,37 +163,90 @@ class MockRegistryHandler(http.server.BaseHTTPRequestHandler):
             return
         if p == "/-/npm/v1/attestations/brand-new-provenanced@0.1.0":
             stmt = {
+                "_type": "https://in-toto.io/Statement/v1",
+                "subject": [{"name": "pkg:npm/brand-new-provenanced@0.1.0"}],
                 "predicate": {
                     "buildDefinition": {
                         "externalParameters": {
                             "workflow": {"repository": "https://github.com/example/brand-new-provenanced"}
                         }
                     }
-                }
+                },
             }
             b64 = base64.b64encode(json.dumps(stmt).encode()).decode()
+            sig_b64 = base64.b64encode(b"\x5a" * 32).decode()
             att = {
                 "attestations": [
                     {
                         "predicateType": "https://slsa.dev/provenance/v1",
-                        "bundle": {"dsseEnvelope": {"payload": b64}},
+                        "bundle": {
+                            "verificationMaterial": {
+                                "certificate": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8A",
+                                "tlogEntries": [{"logIndex": "1"}],
+                            },
+                            "dsseEnvelope": {
+                                "payloadType": "application/vnd.in-toto+json",
+                                "payload": b64,
+                                "signatures": [{"sig": sig_b64}],
+                            },
+                        },
                     }
                 ]
             }
             self._send(200, "application/json", json.dumps(att).encode())
             return
         if p == "/pypi/pep740-trusted-py/json":
+            whl_sha = "aa" * 32
             body = {
                 "info": {"name": "pep740-trusted-py", "version": "0.1.0"},
-                "releases": {"0.1.0": [{"upload_time_iso_8601": fresh_ts}]},
-                "urls": [{"filename": "pep740_trusted_py-0.1.0-py3-none-any.whl", "packagetype": "bdist_wheel", "url": f"{base}/none.whl"}],
+                "releases": {
+                    "0.1.0": [
+                        {
+                            "filename": "pep740_trusted_py-0.1.0-py3-none-any.whl",
+                            "digests": {"sha256": whl_sha},
+                            "upload_time_iso_8601": fresh_ts,
+                        }
+                    ]
+                },
+                "urls": [
+                    {
+                        "filename": "pep740_trusted_py-0.1.0-py3-none-any.whl",
+                        "packagetype": "bdist_wheel",
+                        "digests": {"sha256": whl_sha},
+                        "url": f"{base}/none.whl",
+                    }
+                ],
             }
             self._send(200, "application/json", json.dumps(body).encode())
             return
         if p == "/integrity/pep740-trusted-py/0.1.0/pep740_trusted_py-0.1.0-py3-none-any.whl/provenance":
+            whl_sha = "aa" * 32
+            stmt = {
+                "_type": "https://in-toto.io/Statement/v1",
+                "subject": [
+                    {
+                        "name": "pep740_trusted_py-0.1.0-py3-none-any.whl",
+                        "digest": {"sha256": whl_sha},
+                    }
+                ],
+            }
+            stmt_b64 = base64.b64encode(json.dumps(stmt).encode()).decode()
+            sig_b64 = base64.b64encode(b"\x3c" * 32).decode()
             att = {
                 "attestation_bundles": [
-                    {"publisher": {"kind": "GitHub", "repository": "example/pep740-trusted-py"}, "attestations": [{"version": 1}]}
+                    {
+                        "publisher": {"kind": "GitHub", "repository": "example/pep740-trusted-py"},
+                        "attestations": [
+                            {
+                                "version": 1,
+                                "verification_material": {
+                                    "certificate": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8A",
+                                    "transparency_entries": [{"logIndex": 42}],
+                                },
+                                "envelope": {"statement": stmt_b64, "signature": sig_b64},
+                            }
+                        ],
+                    }
                 ]
             }
             self._send(200, "application/vnd.pypi.integrity.v1+json", json.dumps(att).encode())

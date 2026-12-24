@@ -6,7 +6,7 @@
 
 - **`balanced` (default)**:
   - `min_package_age_hours = 72` (applies to brand-new package names, not fresh versions of established packages)
-  - Provenance override enabled: brand-new packages with verified npm SLSA DSSE, PyPI PEP 740, or Go `sumdb` attestations are allowed
+  - Provenance override enabled: brand-new packages with subject- and digest-bound npm SLSA DSSE or PyPI PEP 740 build attestations are allowed (Go `sum.golang.org` lookup does not override the 72h freshness gate)
   - Blocks `high` and `critical` install-script payloads; allows benign `low` hooks
   - Hard-blocks OpenSSF `MAL-*`, OSV malware, slopsquats, BK-tree typosquats, HTTP 404, Dependency Confusion, and shell hazards
 - **`strict`**:
@@ -26,7 +26,7 @@ See [schemas/pkgvouch.schema.json](../schemas/pkgvouch.schema.json) for machine 
 | `min_package_age_hours` | integer | `72` | Minimum age for brand-new unprovenanced package names |
 | `block_install_scripts` | boolean | `false` | Block even benign (`low` risk) lifecycle scripts |
 | `block_vulnerabilities` | boolean | `false` (`true` in `strict`) | Block non-malware OSV advisories (`GHSA-*`, `RUSTSEC-*`, `PYSEC-*`, `GO-*`) |
-| `require_provenance_for_new_packages` | boolean | `true` | Require SLSA/PEP 740/sumdb for brand-new packages |
+| `require_provenance_for_new_packages` | boolean | `true` | Require SLSA/PEP 740 build attestations for brand-new packages |
 | `inspect_archives` | boolean | `true` | Download and inspect suspicious tarballs/sdists in memory |
 | `timeout_ms` | integer | `4000` | Per-request upstream network timeout |
 | `offline` | boolean | `false` | Rely strictly on embedded corpus and local SQLite cache |

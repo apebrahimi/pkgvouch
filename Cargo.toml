@@ -1,11 +1,11 @@
 [package]
 name = "pkgvouch"
-version = "0.2.0"
+version = "0.2.1"
 edition = "2021"
 rust-version = "1.89"
 license = "Apache-2.0"
 authors = ["apebrahimi"]
-description = "Polyglot pre-install package integrity, cryptographic provenance, and slopsquatting firewall."
+description = "Polyglot pre-install package integrity, build-attestation inspection, and slopsquatting firewall."
 repository = "https://github.com/apebrahimi/pkgvouch"
 readme = "README.md"
 keywords = ["security", "supply-chain", "slopsquatting", "mcp", "cli"]

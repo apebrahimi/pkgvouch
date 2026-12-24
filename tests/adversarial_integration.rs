@@ -208,6 +208,8 @@ async fn start_mock_registry() -> SocketAddr {
                     ),
                     ("GET", "/-/npm/v1/attestations/brand-new-provenanced@0.1.0") => {
                         let stmt = json!({
+                            "_type": "https://in-toto.io/Statement/v1",
+                            "subject": [{ "name": "pkg:npm/brand-new-provenanced@0.1.0" }],
                             "predicate": {
                                 "buildDefinition": {
                                     "externalParameters": {
@@ -217,13 +219,24 @@ async fn start_mock_registry() -> SocketAddr {
                             }
                         });
                         let payload_b64 = BASE64_STD.encode(serde_json::to_vec(&stmt).unwrap());
+                        let sig_b64 = BASE64_STD.encode([0x5au8; 32]);
                         (
                             "200 OK",
                             "application/json",
                             serde_json::to_vec(&json!({
                                 "attestations": [{
                                     "predicateType": "https://slsa.dev/provenance/v1",
-                                    "bundle": { "dsseEnvelope": { "payload": payload_b64 } }
+                                    "bundle": {
+                                        "verificationMaterial": {
+                                            "certificate": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8A",
+                                            "tlogEntries": [{ "logIndex": "1" }]
+                                        },
+                                        "dsseEnvelope": {
+                                            "payloadType": "application/vnd.in-toto+json",
+                                            "payload": payload_b64,
+                                            "signatures": [{ "sig": sig_b64 }]
+                                        }
+                                    }
                                 }]
                             }))
                             .unwrap(),
@@ -301,11 +314,16 @@ async fn start_mock_registry() -> SocketAddr {
                         serde_json::to_vec(&json!({
                             "info": { "name": "pep740-trusted-py", "version": "0.1.0" },
                             "releases": {
-                                "0.1.0": [{ "upload_time_iso_8601": fresh_ts }]
+                                "0.1.0": [{
+                                    "filename": "pep740_trusted_py-0.1.0-py3-none-any.whl",
+                                    "digests": { "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" },
+                                    "upload_time_iso_8601": fresh_ts
+                                }]
                             },
                             "urls": [{
                                 "filename": "pep740_trusted_py-0.1.0-py3-none-any.whl",
                                 "packagetype": "bdist_wheel",
+                                "digests": { "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" },
                                 "url": format!("{base_url}/files/pep740.whl")
                             }]
                         }))
@@ -314,17 +332,152 @@ async fn start_mock_registry() -> SocketAddr {
                     (
                         "GET",
                         "/integrity/pep740-trusted-py/0.1.0/pep740_trusted_py-0.1.0-py3-none-any.whl/provenance",
-                    ) => (
-                        "200 OK",
-                        "application/vnd.pypi.integrity.v1+json",
-                        serde_json::to_vec(&json!({
-                            "attestation_bundles": [{
-                                "publisher": { "kind": "GitHub", "repository": "example-org/pep740-trusted-py" },
-                                "attestations": [{ "version": 1 }]
+                    ) => {
+                        let stmt = json!({
+                            "_type": "https://in-toto.io/Statement/v1",
+                            "subject": [{
+                                "name": "pep740_trusted_py-0.1.0-py3-none-any.whl",
+                                "digest": { "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" }
                             }]
+                        });
+                        let stmt_b64 = BASE64_STD.encode(serde_json::to_vec(&stmt).unwrap());
+                        let sig_b64 = BASE64_STD.encode([0x3cu8; 32]);
+                        (
+                            "200 OK",
+                            "application/vnd.pypi.integrity.v1+json",
+                            serde_json::to_vec(&json!({
+                                "attestation_bundles": [{
+                                    "publisher": { "kind": "GitHub", "repository": "example-org/pep740-trusted-py" },
+                                    "attestations": [{
+                                        "version": 1,
+                                        "verification_material": {
+                                            "certificate": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8A",
+                                            "transparency_entries": [{ "logIndex": 42 }]
+                                        },
+                                        "envelope": {
+                                            "statement": stmt_b64,
+                                            "signature": sig_b64
+                                        }
+                                    }]
+                                }]
+                            }))
+                            .unwrap(),
+                        )
+                    }
+                    // v0.2.1: Brand-new Go module listed in sum.golang.org MUST NOT bypass 72h freshness gate
+                    ("GET", "/github.com/evil/slopsquat-go/@latest") => (
+                        "200 OK",
+                        "application/json",
+                        serde_json::to_vec(&json!({
+                            "Version": "v0.0.1",
+                            "Time": fresh_ts
                         }))
                         .unwrap(),
                     ),
+                    ("GET", "/lookup/github.com/evil/slopsquat-go@v0.0.1") => (
+                        "200 OK",
+                        "text/plain",
+                        b"1\ngithub.com/evil/slopsquat-go v0.0.1 h1:abc123=\n".to_vec(),
+                    ),
+                    // v0.2.1: Top-6,000 npm package (`zod`) single-version fast path + provenance regression on patch bump
+                    ("GET", "/zod/latest") => (
+                        "200 OK",
+                        "application/json",
+                        serde_json::to_vec(&json!({
+                            "name": "zod",
+                            "version": "4.6.8",
+                            "dist": { "tarball": format!("{base_url}/tarballs/clean.tgz") }
+                        }))
+                        .unwrap(),
+                    ),
+                    ("GET", "/zod/4.6.7") => (
+                        "200 OK",
+                        "application/json",
+                        serde_json::to_vec(&json!({
+                            "name": "zod",
+                            "version": "4.6.7",
+                            "dist": {
+                                "attestations": { "url": format!("{base_url}/-/npm/v1/attestations/zod@4.6.7") }
+                            }
+                        }))
+                        .unwrap(),
+                    ),
+                    // v0.2.1: Top-6,000 npm package (`lodash`) single-version fast path + minor bump install-script injection via abbrev packument
+                    ("GET", "/lodash/latest") => (
+                        "200 OK",
+                        "application/json",
+                        serde_json::to_vec(&json!({
+                            "name": "lodash",
+                            "version": "4.19.0",
+                            "hasInstallScript": true,
+                            "scripts": { "postinstall": "echo hi" },
+                            "dist": {}
+                        }))
+                        .unwrap(),
+                    ),
+                    ("GET", "/lodash") => (
+                        "200 OK",
+                        "application/vnd.npm.install-v1+json",
+                        serde_json::to_vec(&json!({
+                            "name": "lodash",
+                            "dist-tags": { "latest": "4.19.0" },
+                            "versions": {
+                                "4.18.1": { "version": "4.18.1", "dist": {} },
+                                "4.19.0": { "version": "4.19.0", "hasInstallScript": true, "dist": {} }
+                            }
+                        }))
+                        .unwrap(),
+                    ),
+                    // v0.2.1: npm substring-spoofed SLSA subject (`evil-sub-lib` trying to satisfy `sub-lib`)
+                    ("GET", "/sub-lib") => (
+                        "200 OK",
+                        "application/json",
+                        serde_json::to_vec(&json!({
+                            "name": "sub-lib",
+                            "dist-tags": { "latest": "0.1.0" },
+                            "time": { "created": fresh_ts, "0.1.0": fresh_ts },
+                            "versions": {
+                                "0.1.0": {
+                                    "dist": {
+                                        "attestations": { "url": format!("{base_url}/-/npm/v1/attestations/sub-lib@0.1.0") }
+                                    }
+                                }
+                            }
+                        }))
+                        .unwrap(),
+                    ),
+                    ("GET", "/-/npm/v1/attestations/sub-lib@0.1.0") => {
+                        let spoofed_stmt = json!({
+                            "_type": "https://in-toto.io/Statement/v1",
+                            "subject": [{ "name": "pkg:npm/evil-sub-lib@0.1.0" }],
+                            "predicate": {
+                                "buildDefinition": {
+                                    "externalParameters": {
+                                        "workflow": { "repository": "https://github.com/example-org/evil-sub-lib" }
+                                    }
+                                }
+                            }
+                        });
+                        let payload_b64 = BASE64_STD.encode(serde_json::to_vec(&spoofed_stmt).unwrap());
+                        let sig_b64 = BASE64_STD.encode([0x11u8; 32]);
+                        (
+                            "200 OK",
+                            "application/json",
+                            serde_json::to_vec(&json!({
+                                "attestations": [{
+                                    "predicateType": "https://slsa.dev/provenance/v1",
+                                    "bundle": {
+                                        "dsseEnvelope": {
+                                            "payloadType": "application/vnd.in-toto+json",
+                                            "payload": payload_b64,
+                                            "signatures": [{ "sig": sig_b64 }]
+                                        }
+                                    }
+                                }]
+                            }))
+                            .unwrap(),
+                        )
+                    }
                     // v0.2: Established npm package that dropped SLSA provenance on hijacked v1.0.1
                     ("GET", "/prov-regressed-lib") => (
                         "200 OK",
@@ -1329,4 +1482,80 @@ async fn v02_scaffolders_aliases_overrides_lockfile_injection_and_compromised_re
     let _ = fs::remove_dir_all(&ws);
     let _ = fs::remove_dir_all(&cache);
     let _ = fs::remove_dir_all(&cache2);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn v021_go_sumdb_age_gate_npm_exact_purl_and_top6k_regression_guards() {
+    let addr = start_mock_registry().await;
+    let base = format!("http://{addr}");
+    let ws = unique_temp_dir("v021");
+    let cache = unique_temp_dir("v021-cache");
+
+    // 1. Brand-new Go module in sum.golang.org MUST STILL be blocked by 72h freshness gate
+    let out_go = Command::new(bin_path())
+        .args(["check", "--json", "go:github.com/evil/slopsquat-go"])
+        .arg("--cwd")
+        .arg(&ws)
+        .arg("--cache-dir")
+        .arg(&cache)
+        .env("PKGVOUCH_GOPROXY", &base)
+        .env("PKGVOUCH_GOSUMDB", &base)
+        .env("PKGVOUCH_OSV_URL", &base)
+        .output()
+        .unwrap();
+    assert_eq!(out_go.status.code(), Some(1));
+    let vgo: Value = serde_json::from_slice(&out_go.stdout).unwrap();
+    assert_eq!(vgo["packages"][0]["decision"], "block");
+    assert_eq!(vgo["packages"][0]["signals"]["provenance_verified"], false);
+    assert_eq!(vgo["findings"][0]["id"], "NEW_UNPROVENANCED_PACKAGE");
+
+    // 2. npm substring-spoofed subject (`pkg:npm/evil-sub-lib@0.1.0` for `sub-lib@0.1.0`) MUST be rejected
+    let out_sub = Command::new(bin_path())
+        .args(["check", "--json", "npm:sub-lib"])
+        .arg("--cwd")
+        .arg(&ws)
+        .arg("--cache-dir")
+        .arg(&cache)
+        .env("PKGVOUCH_NPM_REGISTRY", &base)
+        .env("PKGVOUCH_OSV_URL", &base)
+        .output()
+        .unwrap();
+    assert_eq!(out_sub.status.code(), Some(1));
+    let vsub: Value = serde_json::from_slice(&out_sub.stdout).unwrap();
+    assert_eq!(vsub["packages"][0]["decision"], "block");
+    assert_eq!(vsub["packages"][0]["signals"]["provenance_verified"], false);
+    assert_eq!(vsub["findings"][0]["id"], "NEW_UNPROVENANCED_PACKAGE");
+
+    // 3. Top-6,000 npm packages (`zod`, `lodash`) using single-version fast path MUST catch
+    //    both PROVENANCE_REGRESSION (patch probe) and INSTALL_SCRIPT_INJECTED (abbrev packument)
+    let out_top = Command::new(bin_path())
+        .args(["check", "--json", "npm:zod", "npm:lodash"])
+        .arg("--cwd")
+        .arg(&ws)
+        .arg("--cache-dir")
+        .arg(&cache)
+        .env("PKGVOUCH_NPM_REGISTRY", &base)
+        .env("PKGVOUCH_OSV_URL", &base)
+        .output()
+        .unwrap();
+    assert_eq!(out_top.status.code(), Some(1));
+    let vtop: Value = serde_json::from_slice(&out_top.stdout).unwrap();
+    assert_eq!(vtop["packages"][0]["decision"], "block");
+    assert_eq!(vtop["packages"][0]["signals"]["provenance_regressed"], true);
+    assert_eq!(vtop["packages"][1]["decision"], "block");
+    assert_eq!(
+        vtop["packages"][1]["signals"]["install_script_newly_added"],
+        true
+    );
+    let ids: Vec<&str> = vtop["findings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|f| f["id"].as_str())
+        .collect();
+    assert!(ids.contains(&"PROVENANCE_REGRESSION"));
+    assert!(ids.contains(&"INSTALL_SCRIPT_INJECTED"));
+
+    let _ = fs::remove_dir_all(&ws);
+    let _ = fs::remove_dir_all(&cache);
 }

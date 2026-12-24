@@ -2,6 +2,18 @@
 
 All notable changes to `pkgvouch` are documented in this file.
 
+## [0.2.1] - 2026-12-24
+
+### Security
+- **Exact npm In-toto PURL & SHA-512 Digest Binding**: replaced substring matching in `subject_matches_npm` with exact `pkg:npm/<name>@<version>` PURL matching (supporting scoped `%40`/`%2f` encodings) and required non-empty `subject` + `signatures` plus `dist.integrity` SHA-512 matching when present.
+- **PyPI PEP 740 Subject & SHA-256 Binding**: upgraded `verify_pep740` to validate `envelope.signature`, `verification_material.certificate` / `transparency_entries`, and decoded In-toto `subject` filename and `digests.sha256` against PyPI release metadata.
+- **Closed Go `sum.golang.org` Freshness Gate Bypass**: `sum.golang.org` lookup now validates exact `<module> <version> h1:` lines and no longer sets `provenance_verified = true`, ensuring brand-new `< 72h` Go modules cannot bypass `NEW_UNPROVENANCED_PACKAGE`.
+- **Top-6,000 npm Compromised-Release Diffing**: when a Top-6,000 npm package lacks verified build attestations or declares an install script on the single-version fast path, `pkgvouch` now probes `major.minor.(patch-1)` (~3 KB) or falls back to bounded `application/vnd.npm.install-v1+json` abbreviated metadata so `PROVENANCE_REGRESSION` and `INSTALL_SCRIPT_INJECTED` fire on high-value npm packages without downloading 30+ MB full packuments.
+
+### Docs
+- Clarified build-attestation verification scope across npm SLSA DSSE, PyPI PEP 740, and Go `sumdb` in `README.md`, `docs/POLICIES.md`, and `docs/ARCHITECTURE.md`.
+- Updated `docs/COMPARISON.md` with factual comparisons against `safedep/pmg`, `duriantaco/skylos`, `sahenjp/mekiki`, `AikidoSec/safe-chain`, and native package-manager cooldowns.
+
 ## [0.2.0] - 2026-12-22
 
 ### Added

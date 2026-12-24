@@ -2,7 +2,7 @@
   "$schema": "https://antigravity.google/schemas/v1/plugin.json",
   "name": "pkgvouch",
   "displayName": "pkgvouch",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Pre-install package integrity, SLSA/PEP 740 provenance, and slopsquatting firewall for npm, PyPI, Cargo, and Go.",
   "logo": "assets/logo.svg",
   "suggestedPrompts": [

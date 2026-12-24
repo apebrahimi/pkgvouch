@@ -75,7 +75,11 @@ pub async fn fetch_go(
         ..Default::default()
     };
 
-    // Verify inclusion in the Go transparency checksum database (`sum.golang.org`).
+    // Query the Go transparency checksum database (`sum.golang.org`) to confirm
+    // an exact `<module> <version> h1:` record exists. Note: `sum.golang.org` is a
+    // tamper-evident hash log that records every public module on first fetch, NOT
+    // a CI build-provenance attestation, so it intentionally does NOT set
+    // `provenance_verified = true` or bypass the new-package freshness gate.
     if let Some(v) = ver.as_deref() {
         let sum_url = format!(
             "{}/lookup/{}@{}",
@@ -86,8 +90,11 @@ pub async fn fetch_go(
         if let Ok(sum_resp) = http.get(&sum_url).send().await {
             if sum_resp.status().is_success() {
                 if let Ok(txt) = sum_resp.text().await {
-                    if txt.contains("h1:") {
-                        meta.provenance_verified = true;
+                    let expected_prefix = format!("{} {} h1:", coord.name, v);
+                    if txt
+                        .lines()
+                        .any(|line| line.trim_start().starts_with(&expected_prefix))
+                    {
                         meta.provenance_repo = Some(format!("https://{}", coord.name));
                     }
                 }
